@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-src 'self' about:; form-action 'none'; base-uri 'none'">
+<title>Painel de fretes</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:15px 'Segoe UI',Arial,sans-serif;color:#16384b;background:#edf4f5}
+main{min-height:100dvh;display:grid;place-items:center;padding:20px;background:linear-gradient(160deg,#102d41 0%,#144457 60%,#116e69)}
+form{width:min(410px,100%);background:white;border-radius:20px;padding:34px;box-shadow:0 16px 60px #001e333d}
+svg{display:block;color:#15384a;background:#85ebd4;padding:9px;border-radius:12px}
+h1{margin:22px 0 6px;font-size:28px;letter-spacing:-.7px}p{font-size:14px;color:#526d7d;margin:0 0 26px;line-height:1.5}
+label{font-size:13px;font-weight:600}button,input{font:inherit;border-radius:8px}
+input{border:1px solid #bbccd3;padding:13px 75px 13px 12px;width:100%}button{background:#106e66;color:white;border:0;font-weight:600;padding:14px;cursor:pointer}
+button:hover{filter:brightness(.92)}button:disabled{opacity:.6}.field{position:relative;margin:8px 0 16px}
+#show{position:absolute;right:3px;top:4px;color:#146860;background:white;font-size:12px;padding:11px}
+#open{width:100%}#msg{color:#a2352f;font-size:13px;margin-top:12px}#msg:empty{display:none}
+aside{background:#0b2334;color:white;padding:4px 3%;display:flex;align-items:center;justify-content:space-between;height:38px;font-size:12px}
+aside button{padding:6px 12px}iframe{display:block;border:0;width:100%;height:calc(100dvh - 38px);background:white}
+[hidden]{display:none!important}
+</style>
+<main id="gate">
+<form id="unlock">
+<svg width="45" height="45" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M2 18V6h13v12H9m-5 0H2m13-9h5l4 5v4h-3m-5 0h-2"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="18.5" cy="18" r="2.5"/></svg>
+<h1>Painel de fretes</h1>
+<p>Use a senha do painel para consultar os fretes e as notas fiscais vinculadas.</p>
+<label for="password">Senha do painel</label>
+<div class="field"><input required id="password" type="password" autocomplete="current-password" autofocus><button type="button" id="show">Mostrar</button></div>
+<button id="open" type="submit">Acessar painel</button>
+<div role="alert" id="msg"></div>
+</form>
+</main>
+<section id="view" hidden>
+<aside>Acesso protegido <button id="lock">Sair</button></aside>
+<iframe sandbox="allow-scripts allow-downloads" title="Análise de fretes"></iframe>
+</section>
+<script>
+const el=id=>document.getElementById(id), field=el('password'), frame=document.querySelector('iframe');
+const encoder=new TextEncoder();
+el('show').onclick=()=>{
+ const hide=field.type==='text';
+ field.type=hide?'password':'text';
+ el('show').textContent=hide?'Mostrar':'Ocultar';
+};
+function lock(){
+ frame.removeAttribute('srcdoc');el('view').hidden=true;el('gate').hidden=false;
+ field.value='';field.type='password';el('show').textContent='Mostrar';field.focus();
+}
+el('lock').onclick=lock;
+window.addEventListener('pagehide',lock);
+el('unlock').onsubmit=async event=>{
+ event.preventDefault();
+ el('open').disabled=true;el('open').textContent='Abrindo…';el('msg').textContent='';
+ try{
+  const request=await fetch('./dados.bin?v='+Date.now(),{cache:'no-store',credentials:'omit'});
+  if(!request.ok) throw Error();
+  const bytes=new Uint8Array(await request.arrayBuffer());
+  if(bytes.length<45)throw Error();
+  const secret=await crypto.subtle.importKey('raw',encoder.encode(field.value.trim()),'PBKDF2',false,['deriveKey']);
+  const key=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:bytes.slice(0,16),iterations:600000},secret,{name:'AES-GCM',length:256},false,['decrypt']);
+  let plain;
+  try{
+    plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(16,28)},key,bytes.slice(28));
+  }catch{
+    el('msg').textContent='Senha incorreta ou dados inválidos. Confira a senha do painel.';
+    field.select();return;
+  }
+  frame.srcdoc=new TextDecoder().decode(plain);
+  field.value='';el('view').hidden=false;el('gate').hidden=true;
+ }catch{
+  el('msg').textContent='Não foi possível carregar os dados. Atualize a página e tente novamente.';
+ }finally{
+  el('open').disabled=false;el('open').textContent='Acessar painel';
+ }
+};
+</script>
+</html>
