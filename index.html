@@ -30,7 +30,7 @@ dialog[open]{display:flex;flex-direction:column}dialog a{color:#7d1c48;font-weig
 <form id="unlock">
 <svg width="45" height="45" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M2 18V6h13v12H9m-5 0H2m13-9h5l4 5v4h-3m-5 0h-2"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="18.5" cy="18" r="2.5"/></svg>
 <h1>Painel de fretes</h1>
-<p>Use a senha do painel para consultar fretes, DACTEs e DANFEs das notas vinculadas.</p>
+<p>Use a senha do painel para consultar fretes, comprovantes de entrega, DACTEs e DANFEs.</p>
 <label for="password">Senha do painel</label>
 <div class="field"><input required id="password" type="password" autocomplete="current-password" autofocus><button type="button" id="show">Mostrar</button></div>
 <button id="open" type="submit">Acessar painel</button>
@@ -73,11 +73,11 @@ el('documento').oncancel=event=>{event.preventDefault();closePDF()};
 window.addEventListener('message',async event=>{
  if(!docs||event.source!==frame.contentWindow||event.data?.type!=='dacte')return;
  const k=event.data.key;
- if(typeof k!=='string'||!/^\d{44}$/.test(k)||!Object.hasOwn(docs,k))return;
+ if(typeof k!=='string'||!/^(?:ssw-)?\d{44}$/.test(k)||!Object.hasOwn(docs,k))return;
  const {id,secret,number,kind}=docs[k];
  if(!/^[a-f0-9]{64}$/.test(id))return;
  release();const ticket=version;
- el('titulo').textContent=kind==='DANFE'?'NF-e '+number+' · DANFE':'CT-e '+number+' · DACTE';
+ el('titulo').textContent=kind==='DACTE'?'CT-e '+number+' · DACTE':'NF-e '+number+' · '+kind;
  el('notice').textContent='Abrindo PDF…';el('notice').hidden=false;
  el('documento').showModal();
  try{
