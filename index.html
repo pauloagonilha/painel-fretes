@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow,noarchive">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-src 'self' about:; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-src 'self' about: blob:; object-src blob:; form-action 'none'; base-uri 'none'">
 <title>Painel de fretes</title>
 <style>
 *{box-sizing:border-box}body{margin:0;font:15px 'Segoe UI',Arial,sans-serif;color:#16384b;background:#edf4f5}
@@ -20,12 +20,17 @@ button:hover{filter:brightness(.92)}button:disabled{opacity:.6}.field{position:r
 aside{background:#0b2334;color:white;padding:4px 3%;display:flex;align-items:center;justify-content:space-between;height:38px;font-size:12px}
 aside button{padding:6px 12px}iframe{display:block;border:0;width:100%;height:calc(100dvh - 38px);background:white}
 [hidden]{display:none!important}
+main{background:linear-gradient(145deg,#222,#5a4b4b 60%,#7d1c48)}body,h1{color:#222}svg{color:#7d1c48;background:#ece6e6}button{background:#7d1c48}#show{color:#7d1c48}aside{background:#222}
+dialog{width:min(1150px,96vw);height:94dvh;max-height:96dvh;padding:0;border:0;border-radius:10px}
+dialog::backdrop{background:#151018bb}dialog header{display:flex;align-items:center;gap:14px;padding:10px 14px;flex-wrap:wrap}
+dialog[open]{display:flex;flex-direction:column}dialog a{color:#7d1c48;font-weight:600}dialog button{padding:8px 12px}dialog strong{margin-right:auto}
+#viewer{flex:1;min-height:0;width:100%;border:0}#notice{padding:16px}
 </style>
 <main id="gate">
 <form id="unlock">
 <svg width="45" height="45" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M2 18V6h13v12H9m-5 0H2m13-9h5l4 5v4h-3m-5 0h-2"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="18.5" cy="18" r="2.5"/></svg>
 <h1>Painel de fretes</h1>
-<p>Use a senha do painel para consultar os fretes e as notas fiscais vinculadas.</p>
+<p>Use a senha do painel para consultar fretes, PDFs dos CT-e e notas fiscais vinculadas.</p>
 <label for="password">Senha do painel</label>
 <div class="field"><input required id="password" type="password" autocomplete="current-password" autofocus><button type="button" id="show">Mostrar</button></div>
 <button id="open" type="submit">Acessar painel</button>
@@ -36,15 +41,64 @@ aside button{padding:6px 12px}iframe{display:block;border:0;width:100%;height:ca
 <aside>Acesso protegido <button id="lock">Sair</button></aside>
 <iframe sandbox="allow-scripts allow-downloads" title="Análise de fretes"></iframe>
 </section>
+<dialog id="documento" aria-labelledby="titulo">
+<header><strong id="titulo">PDF do CT-e</strong><a id="salvar" hidden>Baixar PDF</a><button id="fechar">Fechar</button></header>
+<div id="notice" role="status"></div><iframe id="viewer" title="PDF do CT-e" hidden></iframe>
+</dialog>
+<!-- ARQUIVO_LOCAL -->
 <script>
 const el=id=>document.getElementById(id), field=el('password'), frame=document.querySelector('iframe');
 const encoder=new TextEncoder();
+const local=el('pacote')?JSON.parse(el('pacote').textContent):null;
+const decode=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+let docs=null,version=0,objectURL=null;
+async function readFile(id){
+ if(local)return decode(local[id]);
+ const path=id==='painel'?'./dados.bin?v='+Date.now():'./pdf/'+id+'.bin';
+ const res=await fetch(path,{cache:'no-store',credentials:'omit',redirect:'error'});
+ if(!res.ok)throw Error();
+ return new Uint8Array(await res.arrayBuffer());
+}
+function release(){
+ version++;
+ el('viewer').removeAttribute('src');el('viewer').hidden=true;
+ el('salvar').removeAttribute('href');el('salvar').hidden=true;
+ el('salvar').removeAttribute('download');el('titulo').textContent='PDF do CT-e';
+ if(objectURL)URL.revokeObjectURL(objectURL);
+ objectURL=null;
+}
+function closePDF(){release();el('documento').close()}
+el('fechar').onclick=closePDF;
+el('documento').oncancel=event=>{event.preventDefault();closePDF()};
+window.addEventListener('message',async event=>{
+ if(!docs||event.source!==frame.contentWindow||event.data?.type!=='dacte')return;
+ const k=event.data.key;
+ if(typeof k!=='string'||!/^\d{44}$/.test(k)||!Object.hasOwn(docs,k))return;
+ const {id,secret,number}=docs[k];
+ if(!/^[a-f0-9]{64}$/.test(id))return;
+ release();const ticket=version;
+ el('titulo').textContent='CT-e '+number+' · DACTE';
+ el('notice').textContent='Abrindo PDF…';el('notice').hidden=false;
+ el('documento').showModal();
+ try{
+  const ciphertext=await readFile(id);
+  const key=await crypto.subtle.importKey('raw',decode(secret),'AES-GCM',false,['decrypt']);
+  const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:ciphertext.slice(0,12),additionalData:encoder.encode(k)},key,ciphertext.slice(12));
+  if(ticket!==version||!docs)return;
+  objectURL=URL.createObjectURL(new Blob([plain],{type:'application/pdf'}));
+  el('salvar').href=objectURL;el('salvar').download=k+'.pdf';el('salvar').hidden=false;
+  el('viewer').src=objectURL;el('viewer').hidden=false;el('notice').hidden=true;
+ }catch{
+  if(ticket===version)el('notice').textContent='Não foi possível abrir ou validar este PDF. Feche e tente novamente.';
+ }
+});
 el('show').onclick=()=>{
  const hide=field.type==='text';
  field.type=hide?'password':'text';
  el('show').textContent=hide?'Mostrar':'Ocultar';
 };
 function lock(){
+ docs=null;closePDF();
  frame.removeAttribute('srcdoc');el('view').hidden=true;el('gate').hidden=false;
  field.value='';field.type='password';el('show').textContent='Mostrar';field.focus();
 }
@@ -52,11 +106,10 @@ el('lock').onclick=lock;
 window.addEventListener('pagehide',lock);
 el('unlock').onsubmit=async event=>{
  event.preventDefault();
+ const ticket=++version;
  el('open').disabled=true;el('open').textContent='Abrindo…';el('msg').textContent='';
  try{
-  const request=await fetch('./dados.bin?v='+Date.now(),{cache:'no-store',credentials:'omit'});
-  if(!request.ok) throw Error();
-  const bytes=new Uint8Array(await request.arrayBuffer());
+  const bytes=await readFile('painel');
   if(bytes.length<45)throw Error();
   const secret=await crypto.subtle.importKey('raw',encoder.encode(field.value.trim()),'PBKDF2',false,['deriveKey']);
   const key=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:bytes.slice(0,16),iterations:600000},secret,{name:'AES-GCM',length:256},false,['decrypt']);
@@ -67,7 +120,10 @@ el('unlock').onsubmit=async event=>{
     el('msg').textContent='Senha incorreta ou dados inválidos. Confira a senha do painel.';
     field.select();return;
   }
-  frame.srcdoc=new TextDecoder().decode(plain);
+  if(ticket!==version)return;
+  const panel=JSON.parse(new TextDecoder().decode(plain));
+  docs=panel.docs;
+  frame.srcdoc=panel.html;
   field.value='';el('view').hidden=false;el('gate').hidden=true;
  }catch{
   el('msg').textContent='Não foi possível carregar os dados. Atualize a página e tente novamente.';
