@@ -25,6 +25,7 @@ dialog{width:min(1150px,96vw);height:94dvh;max-height:96dvh;padding:0;border:0;b
 dialog::backdrop{background:#151018bb}dialog header{display:flex;align-items:center;gap:14px;padding:10px 14px;flex-wrap:wrap}
 dialog[open]{display:flex;flex-direction:column}dialog a{color:#7d1c48;font-weight:600}dialog button{padding:8px 12px}dialog strong{margin-right:auto}
 #viewer{flex:1;min-height:0;width:100%;border:0}#notice{padding:16px}
+dialog header{gap:8px;flex-wrap:nowrap}dialog strong{font-size:clamp(12px,2.5vw,15px)}dialog button{white-space:nowrap}dialog a svg{color:#7d1c48;background:#f7eaf0}
 </style>
 <main id="gate">
 <form id="unlock">
@@ -42,7 +43,7 @@ dialog[open]{display:flex;flex-direction:column}dialog a{color:#7d1c48;font-weig
 <iframe sandbox="allow-scripts allow-downloads" title="Análise de fretes"></iframe>
 </section>
 <dialog id="documento" aria-labelledby="titulo">
-<header><strong id="titulo">Documento fiscal</strong><a id="salvar" hidden>Baixar PDF</a><button id="fechar">Fechar</button></header>
+<header><button id="fechar" type="button" title="Voltar à página anterior">← Voltar</button><strong id="titulo">Documento fiscal</strong><a id="salvar" hidden title="Baixar PDF" aria-label="Baixar PDF"><svg aria-hidden="true" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg></a></header>
 <div id="notice" role="status"></div><iframe id="viewer" title="Documento fiscal" hidden></iframe>
 </dialog>
 <!-- ARQUIVO_LOCAL -->
