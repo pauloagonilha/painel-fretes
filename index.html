@@ -53,6 +53,38 @@ const encoder=new TextEncoder();
 const local=el('pacote')?JSON.parse(el('pacote').textContent):null;
 const decode=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 let docs=null,version=0,objectURL=null;
+const modeStore='brae.fretes.modalidades.v1';
+let modeKey=null, modeVersion=null;
+async function unpackModes(raw,key){
+ if(!raw)return {};
+ const {iv,payload}=JSON.parse(raw);
+ const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:decode(iv)},key,decode(payload));
+ return JSON.parse(new TextDecoder().decode(plain))
+}
+const encodeBytes=b=>btoa(Array.from(new Uint8Array(b),v=>String.fromCharCode(v)).join(''));
+window.addEventListener('message',async event=>{
+ const msg=event.data;
+ if(!docs||!modeKey||event.source!==frame.contentWindow||!['mode-ready','mode-save','mode-import','mode-backup'].includes(msg?.type))return;
+ const key=modeKey;
+ function send(type,data){if(modeKey===key)frame.contentWindow.postMessage({type,data},'*')}
+ try{
+  const current=localStorage.getItem(modeStore);
+  if(msg.type==='mode-ready'){
+   const stored=await unpackModes(current,key);modeVersion=current;
+   send('mode-load',stored);return
+  }
+  if(msg.type==='mode-import'){send('mode-preview',await unpackModes(msg.data,key));return}
+  if(msg.type==='mode-backup'){send('mode-file',current);return}
+  if(current!==modeVersion){send('mode-error','Outra aba alterou os ajustes. Reabra o painel antes de salvar.');return}
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const payload=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,encoder.encode(JSON.stringify(msg.data)));
+  if(modeKey!==key)return;
+  if(localStorage.getItem(modeStore)!==current)throw Error();
+  const raw=JSON.stringify({iv:encodeBytes(iv),payload:encodeBytes(payload)});
+  localStorage.setItem(modeStore,raw);modeVersion=raw;
+  send('mode-saved',msg.data)
+ }catch{send('mode-error','Não foi possível ler ou salvar os ajustes. Confira a senha do arquivo e o armazenamento do navegador.')}
+});
 async function readFile(id){
  if(local)return decode(local[id]);
  const path=id==='painel'?'./dados.bin?v='+Date.now():'./pdf/'+id+'.bin';
@@ -99,7 +131,7 @@ el('show').onclick=()=>{
  el('show').textContent=hide?'Mostrar':'Ocultar';
 };
 function lock(){
- docs=null;closePDF();
+ docs=null;modeKey=null;modeVersion=null;closePDF();
  frame.removeAttribute('srcdoc');el('view').hidden=true;el('gate').hidden=false;
  field.value='';field.type='password';el('show').textContent='Mostrar';field.focus();
 }
@@ -123,6 +155,9 @@ el('unlock').onsubmit=async event=>{
   }
   if(ticket!==version)return;
   const panel=JSON.parse(new TextDecoder().decode(plain));
+  const localKey=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:encoder.encode('brae/fretes/ajustes/v1'),iterations:600000},secret,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+  if(ticket!==version)return;
+  modeKey=localKey;
   docs=panel.docs;
   frame.srcdoc=panel.html;
   field.value='';el('view').hidden=false;el('gate').hidden=true;
