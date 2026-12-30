@@ -30,7 +30,7 @@ dialog[open]{display:flex;flex-direction:column}dialog a{color:#7d1c48;font-weig
 <form id="unlock">
 <svg width="45" height="45" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M2 18V6h13v12H9m-5 0H2m13-9h5l4 5v4h-3m-5 0h-2"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="18.5" cy="18" r="2.5"/></svg>
 <h1>Painel de fretes</h1>
-<p>Use a senha do painel para consultar fretes, PDFs dos CT-e e notas fiscais vinculadas.</p>
+<p>Use a senha do painel para consultar fretes, DACTEs e DANFEs das notas vinculadas.</p>
 <label for="password">Senha do painel</label>
 <div class="field"><input required id="password" type="password" autocomplete="current-password" autofocus><button type="button" id="show">Mostrar</button></div>
 <button id="open" type="submit">Acessar painel</button>
@@ -42,8 +42,8 @@ dialog[open]{display:flex;flex-direction:column}dialog a{color:#7d1c48;font-weig
 <iframe sandbox="allow-scripts allow-downloads" title="Análise de fretes"></iframe>
 </section>
 <dialog id="documento" aria-labelledby="titulo">
-<header><strong id="titulo">PDF do CT-e</strong><a id="salvar" hidden>Baixar PDF</a><button id="fechar">Fechar</button></header>
-<div id="notice" role="status"></div><iframe id="viewer" title="PDF do CT-e" hidden></iframe>
+<header><strong id="titulo">Documento fiscal</strong><a id="salvar" hidden>Baixar PDF</a><button id="fechar">Fechar</button></header>
+<div id="notice" role="status"></div><iframe id="viewer" title="Documento fiscal" hidden></iframe>
 </dialog>
 <!-- ARQUIVO_LOCAL -->
 <script>
@@ -63,7 +63,7 @@ function release(){
  version++;
  el('viewer').removeAttribute('src');el('viewer').hidden=true;
  el('salvar').removeAttribute('href');el('salvar').hidden=true;
- el('salvar').removeAttribute('download');el('titulo').textContent='PDF do CT-e';
+ el('salvar').removeAttribute('download');el('titulo').textContent='Documento fiscal';
  if(objectURL)URL.revokeObjectURL(objectURL);
  objectURL=null;
 }
@@ -74,10 +74,10 @@ window.addEventListener('message',async event=>{
  if(!docs||event.source!==frame.contentWindow||event.data?.type!=='dacte')return;
  const k=event.data.key;
  if(typeof k!=='string'||!/^\d{44}$/.test(k)||!Object.hasOwn(docs,k))return;
- const {id,secret,number}=docs[k];
+ const {id,secret,number,kind}=docs[k];
  if(!/^[a-f0-9]{64}$/.test(id))return;
  release();const ticket=version;
- el('titulo').textContent='CT-e '+number+' · DACTE';
+ el('titulo').textContent=kind==='DANFE'?'NF-e '+number+' · DANFE':'CT-e '+number+' · DACTE';
  el('notice').textContent='Abrindo PDF…';el('notice').hidden=false;
  el('documento').showModal();
  try{
